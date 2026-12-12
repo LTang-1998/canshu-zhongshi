@@ -1,4 +1,4 @@
-/* 手搭体块生成器 —— 体块定义
+/* 叠筑 —— 体块定义
  * 体块种类、叠放规则、联动关系表、每类体块的参数表、默认值与取值收束，都只在这里定义一次。
  * 浏览器与 node 共用：浏览器挂到 window.HS，node 走 module.exports。
  */
@@ -151,7 +151,7 @@
     body: [
       own('bodyW', '面阔', 'x', 12, 3, 40),
       own('bodyD', '进深', 'z', 8, 3, 30),
-      { key: 'bodyH', label: '柱高', type: 'range', min: 1, max: 15, step: 0.1, default: 4.5, unit: 'm' },
+      { key: 'bodyH', label: '柱高', type: 'range', min: 0.5, max: 15, step: 0.1, default: 4.5, unit: 'm' },
       { key: 'grid', label: '柱网', type: 'bool', default: true, hint: '外圈一圈柱子带额枋；关掉就是一整块屋身' },
       { key: 'colD', label: '柱径', type: 'range', min: 0.2, max: 1.2, step: 0.05, default: 0.5, unit: 'm', visible: (p) => p.grid },
       { key: 'nx', label: '柱数（面阔）', type: 'range', min: 2, max: 20, step: 1, default: 5, visible: (p) => p.grid, hint: '正面一排的柱数，含两根角柱；间数 = 柱数 − 1' },

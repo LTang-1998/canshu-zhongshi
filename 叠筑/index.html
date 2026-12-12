@@ -3,22 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>手搭体块生成器</title>
+  <title>叠筑</title>
   <link rel="stylesheet" href="src/style.css">
 </head>
 <body>
   <aside id="side">
     <header>
-      <h1>手搭体块生成器</h1>
+      <h1>叠筑</h1>
       <p>按住体块拖进视图，一块一块搭</p>
     </header>
     <section id="library" aria-label="体块库"></section>
     <section id="outline" aria-label="场景里的每一摞"></section>
     <p id="notice" hidden></p>
+    <section id="exp-panel" aria-label="导出模型" hidden>
+      <div class="row row-select"><label for="exp-format">格式</label><select id="exp-format"><option value="stl">STL（二进制）</option><option value="obj">OBJ（文本）</option></select></div>
+      <div class="row row-select"><label for="exp-ratio">比例 1 :</label><input id="exp-ratio" type="number" inputmode="numeric"></div>
+      <p id="exp-info" class="note"></p>
+      <div id="exp-actions"><button id="exp-go" type="button">导出</button><button id="exp-cancel" type="button">取消</button></div>
+    </section>
     <footer>
       <button id="save" type="button" title="把当前场景存成一份文件">存档</button>
       <button id="load" type="button" title="读取之前存的文件">读档</button>
       <input id="loadfile" type="file" accept=".tikuai,.json,application/json" hidden>
+      <button id="export" type="button" title="把整个场景导出成 STL / OBJ，可直接进切片软件打印">导出</button>
       <button id="undo" type="button" title="撤销（Ctrl+Z）">撤销</button>
       <button id="redo" type="button" title="重做（Ctrl+Y）">重做</button>
     </footer>
@@ -39,6 +46,7 @@
   <script src="src/params.js"></script>
   <script src="src/builder.js"></script>
   <script src="src/stack.js"></script>
+  <script src="src/export.js"></script>
   <script src="src/viewer.js"></script>
   <script src="src/ui.js"></script>
   <script src="src/main.js"></script>

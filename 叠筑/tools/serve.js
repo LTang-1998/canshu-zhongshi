@@ -32,5 +32,5 @@ http.createServer((req, res) => {
     res.end(data);
   });
 }).listen(port, '127.0.0.1', () => {
-  console.log('手搭体块生成器已就绪：http://127.0.0.1:' + port + '/index.html');
+  console.log('叠筑已就绪：http://127.0.0.1:' + port + '/index.html');
 });

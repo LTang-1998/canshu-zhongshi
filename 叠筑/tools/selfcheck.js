@@ -9,7 +9,8 @@
  *   4. 联动：按关系表逐条验——下层变化往上传到哪、上层屋身变时木台基和它正下方的顶面跟不跟、斗拱收到极限
  *      整组一起停、多块木台基谁往下传、中心怎么挪、每个开关关掉后怎样；
  *   5. 落位、删除、移动、硬山、柱网联动、拖高度；
- *   6. 存档 / 读档：存下来再读回来一模一样，非法文件一律拒收。
+ *   6. 存档 / 读档：存下来再读回来一模一样，非法文件一律拒收；
+ *   7. 导出：整个场景的网格闭合、法线朝外，外廓与比例对得上，STL / OBJ 写出来的文件读回来仍然成立。
  */
 'use strict';
 const path = require('path');
@@ -17,6 +18,7 @@ const path = require('path');
 const HS = require(path.join(__dirname, '..', 'src', 'params.js'));
 require(path.join(__dirname, '..', 'src', 'builder.js'));
 require(path.join(__dirname, '..', 'src', 'stack.js'));
+require(path.join(__dirname, '..', 'src', 'export.js'));
 
 const QUANT = 1e4;        // 顶点合并精度：坐标乘以此值后取整
 const GROUND_EPS = 1e-6;
@@ -859,6 +861,14 @@ function checkEdits() {
     if (!near(after.w, before.w) || !near(after.top.w, before.top.w - 2 * run) || !near(after.top.d, before.top.d - 2 * run)) fail('高度', '腰檐加高后上沿没收进');
     const rs = HS.resolve(scene).stacks[0].blocks;
     for (let i = 1; i < rs.length; i++) if (!near(rs[i].y0, rs[i - 1].y1)) fail('高度', `第 ${i + 1} 块没接在下面那块顶面上`);
+
+    // 每种体块往下拖到底：停在各自高度参数的下限；整摞压到最矮后几何仍然成立
+    for (const block of scene.stacks[0].blocks) {
+      const key = HS.heightParam(scene, block.id);
+      HS.heightDragFrom(scene, block.id, HS.paramValue(scene, block.id, key), -100);
+      if (HS.paramValue(scene, block.id, key) !== def(block.type, key).min) fail('高度', `${HS.typeLabel(block.type)} 往下拖到底没停在下限`);
+    }
+    checkScene('重檐 / 高度全取最小', scene);
   }
 }
 
@@ -890,6 +900,13 @@ function checkSave() {
     roundTrip(`随机 #${n + 1} / ${name}`, scene);
   }
 
+  // 新存档写当前格式标记；改名前的旧标记的存档照样读得回来
+  if (JSON.parse(HS.saveText(HS.createScene())).format !== HS.SAVE_FORMAT) fail('存档', '新存档没写当前格式标记');
+  for (const legacy of HS.LEGACY_SAVE_FORMATS) {
+    const res = HS.loadText(HS.saveText(build(STYLES.楼阁)).replace(`"format":"${HS.SAVE_FORMAT}"`, `"format":"${legacy}"`));
+    if (!res.ok) fail('存档', `旧格式标记「${legacy}」的存档读不回来：${res.reason}`);
+  }
+
   // 拒收：不是存档、版本不认识、叠放不合法、尺寸或位置不是数
   const good = JSON.parse(HS.saveText(build(STYLES.楼阁)));
   const mutate = (fn) => { const d = JSON.parse(JSON.stringify(good)); fn(d); return HS.loadText(JSON.stringify(d)); };
@@ -912,6 +929,167 @@ function checkSave() {
   rejected('摞的位置不是数', mutate((d) => { d.stacks[0].x = null; }));
 }
 
+// ---------- 7. 导出 ----------
+
+// 多个封闭实体叠在一起时的闭合检查：每条无向边两个方向的次数要相等（贴面的两块可能共用一条边，不要求一一配对）。
+// quant：顶点合并精度（坐标乘以它后取整），与体块几何的检查同一精度——场景里的 1e-4 米，换算成毫米。
+function edgeBalance(positions, quant) {
+  const key = (i) => `${Math.round(positions[i] * quant)},${Math.round(positions[i + 1] * quant)},${Math.round(positions[i + 2] * quant)}`;
+  const edges = new Map(); // 无向边 → [正向次数, 反向次数]
+  let volume6 = 0;
+  for (let t = 0; t < positions.length; t += 9) {
+    const k = [key(t), key(t + 3), key(t + 6)];
+    for (let e = 0; e < 3; e++) {
+      const a = k[e], b = k[(e + 1) % 3], fwd = a < b;
+      const id = fwd ? `${a}|${b}` : `${b}|${a}`;
+      const count = edges.get(id) || [0, 0];
+      count[fwd ? 0 : 1]++;
+      edges.set(id, count);
+    }
+    const ax = positions[t], ay = positions[t + 1], az = positions[t + 2];
+    const bx = positions[t + 3], by = positions[t + 4], bz = positions[t + 5];
+    const cx = positions[t + 6], cy = positions[t + 7], cz = positions[t + 8];
+    volume6 += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+  }
+  let unbalanced = 0;
+  for (const count of edges.values()) if (count[0] !== count[1]) unbalanced++;
+  return { unbalanced, volume6 };
+}
+
+function checkExport() {
+  const E = HS.EXPORT;
+
+  // 比例：不是数回默认，越界夹回范围
+  for (const bad of [NaN, Infinity, -Infinity, 'abc', null, undefined]) {
+    if (HS.exportRatio(bad) !== E.DEFAULT_RATIO) fail('导出', `比例 ${bad} 没回默认`);
+  }
+  for (const [bad, want] of [[0, E.MIN_RATIO], [-5, E.MIN_RATIO], [1e9, E.MAX_RATIO]]) {
+    if (HS.exportRatio(bad) !== want) fail('导出', `比例 ${bad} 没夹回 ${want}`);
+  }
+  if (!(E.MIN_RATIO <= E.DEFAULT_RATIO && E.DEFAULT_RATIO <= E.MAX_RATIO)) fail('导出', '默认比例不在范围内');
+
+  // 一块石台基放在 (3, -2)，按 1 : 1 导出：毫米、Z 向上、地面在 Z = 0、正面朝 -Y
+  {
+    const scene = HS.createScene();
+    place(scene, null, 'stone', 3, -2);
+    const r = HS.resolve(scene).stacks[0].blocks[0];
+    const hx = r.w / 2 + (r.p.baseTiers - 1) * r.p.baseInset, hz = r.d / 2 + (r.p.baseTiers - 1) * r.p.baseInset;
+    const m = HS.exportMesh(scene, 1), k = E.MM_PER_M;
+    const want = { min: [(3 - hx) * k, (2 - hz) * k, 0], max: [(3 + hx) * k, (2 + hz) * k, r.p.baseH * k] };
+    for (let a = 0; a < 3; a++) {
+      if (!near(m.min[a], want.min[a], 1e-2) || !near(m.max[a], want.max[a], 1e-2)) {
+        fail('导出', `石台基的外廓第 ${a + 1} 个方向不对：应 ${want.min[a].toFixed(2)} ~ ${want.max[a].toFixed(2)}，实际 ${m.min[a].toFixed(2)} ~ ${m.max[a].toFixed(2)}`);
+      }
+    }
+
+    // 1 : 100 的坐标是 1 : 1 的百分之一
+    const m100 = HS.exportMesh(scene, 100);
+    if (m100.ratio !== 100 || m100.triangles !== m.triangles) fail('导出', '1 : 100 的三角形数或比例不对');
+    for (let i = 0; i < m.positions.length; i++) {
+      if (!near(m100.positions[i] * 100, m.positions[i], 1e-2)) { fail('导出', '1 : 100 的坐标不是 1 : 1 的百分之一'); break; }
+    }
+
+    // 空场景：没有三角形，外廓为零
+    const empty = HS.exportMesh(HS.createScene(), E.DEFAULT_RATIO);
+    if (empty.triangles !== 0 || empty.size.some((v) => v !== 0)) fail('导出', '空场景导出的不是空网格');
+
+    // 二进制 STL：文件头不以 solid 开头；三角形数、顶点、法线都对得上
+    const stl = HS.toSTL(m);
+    if (stl.length !== 84 + 50 * m.triangles) fail('导出', 'STL 的字节数不对');
+    if (String.fromCharCode.apply(null, stl.subarray(0, 5)) === 'solid') fail('导出', '二进制 STL 的文件头不能以 solid 开头');
+    const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+    if (view.getUint32(80, true) !== m.triangles) fail('导出', 'STL 里记的三角形数不对');
+    for (let t = 0; t < m.triangles; t++) {
+      const o = 84 + t * 50;
+      const n = [0, 1, 2].map((i) => view.getFloat32(o + i * 4, true));
+      const v = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => view.getFloat32(o + 12 + i * 4, true));
+      if (v.some((x, i) => x !== m.positions[t * 9 + i])) { fail('导出', `STL 第 ${t + 1} 个三角形的顶点与网格不一致`); break; }
+      const ux = v[3] - v[0], uy = v[4] - v[1], uz = v[5] - v[2], wx = v[6] - v[0], wy = v[7] - v[1], wz = v[8] - v[2];
+      const c = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx], len = Math.hypot(c[0], c[1], c[2]);
+      if (!near(Math.hypot(n[0], n[1], n[2]), 1, 1e-4) || !(n[0] * c[0] + n[1] * c[1] + n[2] * c[2] > len * 0.99)) {
+        fail('导出', `STL 第 ${t + 1} 个三角形的法线不是与绕向一致的单位向量`);
+        break;
+      }
+    }
+
+    // 文本 OBJ：面数对得上，面引用的顶点都存在，顶点合并过，读回来仍然闭合、法线朝外
+    const lines = HS.toOBJ(m100).split('\n');
+    if (!lines[0].startsWith('#') || !lines.includes('o scene')) fail('导出', 'OBJ 的文件头或对象名不对');
+    const verts = [], faces = [];
+    for (const line of lines) {
+      if (line.startsWith('v ')) verts.push(line.slice(2).split(' ').map(Number));
+      else if (line.startsWith('f ')) faces.push(line.slice(2).split(' ').map(Number));
+    }
+    if (faces.length !== m100.triangles) fail('导出', 'OBJ 的面数不对');
+    if (verts.some((v) => v.length !== 3 || v.some((x) => !Number.isFinite(x)))) fail('导出', 'OBJ 的顶点行格式不对');
+    const rebuilt = [];
+    let badFace = false;
+    for (const f of faces) {
+      if (f.length !== 3 || f.some((i) => !Number.isInteger(i) || i < 1 || i > verts.length)) { badFace = true; break; }
+      for (const i of f) rebuilt.push(verts[i - 1][0], verts[i - 1][1], verts[i - 1][2]);
+    }
+    if (badFace) fail('导出', 'OBJ 的面引用了不存在的顶点');
+    else {
+      const bal = edgeBalance(rebuilt, QUANT / (E.MM_PER_M / 100));
+      if (bal.unbalanced || !(bal.volume6 > 0)) fail('导出', 'OBJ 读回来的网格不闭合或法线朝里');
+    }
+    if (!(verts.length < m100.triangles * 3)) fail('导出', 'OBJ 的顶点没有合并');
+  }
+
+  // 整个场景：三角形数与场景一致，外廓与场景一致，底面在 Z = 0，网格闭合、法线朝外
+  const checkMesh = (label, scene, ratio) => {
+    checked++;
+    const k = E.MM_PER_M / ratio, m = HS.exportMesh(scene, ratio);
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    let tris = 0;
+    for (const st of HS.resolve(scene).stacks) {
+      for (const r of st.blocks) {
+        for (const part of HS.buildBlock(r).parts) {
+          const p = part.positions;
+          tris += p.length / 9;
+          for (let i = 0; i < p.length; i += 3) {
+            const w = [st.x + r.cx + p[i], p[i + 1], st.z + r.cz + p[i + 2]];
+            for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], w[a]); hi[a] = Math.max(hi[a], w[a]); }
+          }
+        }
+      }
+    }
+    if (m.triangles !== tris) fail('导出', `${label}：三角形数与场景对不上`);
+    const want = { min: [lo[0] * k, -hi[2] * k, lo[1] * k], max: [hi[0] * k, -lo[2] * k, hi[1] * k] };
+    for (let a = 0; a < 3; a++) {
+      if (!near(m.min[a], want.min[a], 1e-2) || !near(m.max[a], want.max[a], 1e-2)) fail('导出', `${label}：外廓第 ${a + 1} 个方向与场景对不上`);
+    }
+    if (!near(m.min[2], 0, 1e-3)) fail('导出', `${label}：底面不在 Z = 0`);
+    const bal = edgeBalance(m.positions, QUANT / k);
+    if (bal.unbalanced) fail('导出', `${label}：导出的网格不闭合（${bal.unbalanced} 条边）`);
+    if (!(bal.volume6 > 0)) fail('导出', `${label}：导出的网格法线朝里`);
+  };
+
+  for (const [name, chain] of Object.entries(STYLES)) {
+    const scene = build(chain);
+    extraTower(scene, name);
+    checkMesh(`${name}（1 : ${E.DEFAULT_RATIO}）`, scene, E.DEFAULT_RATIO);
+  }
+
+  // 两摞分开摆在不同位置：导出的是整个场景，两摞都要在
+  {
+    const scene = HS.createScene();
+    for (const [x, z] of [[0, 0], [30, -10]]) {
+      let last = place(scene, null, 'stone', x, z);
+      for (const type of STYLES.单檐.slice(1)) last = place(scene, last.id, type);
+    }
+    checkMesh('两摞（1 : 200）', scene, 200);
+  }
+
+  const rand = rng(SEED + 2), names = Object.keys(STYLES);
+  for (let n = 0; n < 40; n++) {
+    const name = names[n % names.length], scene = build(STYLES[name]);
+    if (n % 2) extraTower(scene, name);
+    vary(scene, (lo, hi) => lo + rand() * (hi - lo));
+    checkMesh(`随机 #${n + 1} / ${name}`, scene, E.DEFAULT_RATIO);
+  }
+}
+
 // ---------- 跑 ----------
 
 checkDefs();
@@ -920,6 +1098,7 @@ checkGeometry();
 checkPropagation();
 checkEdits();
 checkSave();
+checkExport();
 
 if (failures.length) {
   console.error(`自检未通过：${failures.length} 处问题（检查了 ${checked} 份场景）`);
@@ -927,4 +1106,4 @@ if (failures.length) {
   if (failures.length > 60) console.error(`  …… 另有 ${failures.length - 60} 处`);
   process.exit(1);
 }
-console.log(`自检通过：体块定义、叠放规则、${checked} 份场景的几何、联动关系表、落位删除移动、存档读档都对得上。`);
+console.log(`自检通过：体块定义、叠放规则、${checked} 份场景的几何与导出、联动关系表、落位删除移动、存档读档都对得上。`);

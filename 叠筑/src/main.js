@@ -1,4 +1,4 @@
-/* 手搭体块生成器 —— 装配：场景模型 ↔ 查看器 ↔ 界面 */
+/* 叠筑 —— 装配：场景模型 ↔ 查看器 ↔ 界面 */
 (function () {
   'use strict';
   const HS = window.HS;
@@ -67,6 +67,9 @@
     ui.setEmpty(scene.stacks.length === 0);
     ui.setHistory(past.length > 0, future.length > 0);
     updateHud(resolved);
+    exp.button.disabled = !scene.stacks.length;
+    if (!scene.stacks.length) setExportOpen(false);
+    else if (!exp.panel.hidden) exportInfo();
   }
 
   function select(id) {
@@ -196,7 +199,7 @@
   $('undo').addEventListener('click', undo);
   $('redo').addEventListener('click', redo);
 
-  // ---------- 存档 / 读档 ----------
+  // ---------- 存档 / 读档 / 导出 ----------
 
   const notice = $('notice');
   let noticeTimer = 0;
@@ -208,11 +211,13 @@
     noticeTimer = setTimeout(() => { notice.hidden = true; }, 6000);
   }
 
-  // 存档：把场景写成一份文件下载下来（后缀 .tikuai = 体块的拼音，内容仍是 JSON）
-  function saveScene() {
-    const pad = (n) => String(n).padStart(2, '0'), t = new Date();
-    const name = `手搭体块-${t.getFullYear()}${pad(t.getMonth() + 1)}${pad(t.getDate())}-${pad(t.getHours())}${pad(t.getMinutes())}${pad(t.getSeconds())}.tikuai`;
-    const url = URL.createObjectURL(new Blob([HS.saveText(scene)], { type: 'application/json' }));
+  const FILE_PREFIX = '叠筑'; // 下载文件名的开头（存档、导出共用）
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = (t) => `${t.getFullYear()}${pad(t.getMonth() + 1)}${pad(t.getDate())}-${pad(t.getHours())}${pad(t.getMinutes())}${pad(t.getSeconds())}`;
+
+  // 把一份内容存成文件下载下来
+  function download(name, data, type) {
+    const url = URL.createObjectURL(new Blob([data], { type }));
     const a = document.createElement('a');
     a.href = url;
     a.download = name;
@@ -220,6 +225,12 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // 存档：把场景写成一份文件下载下来（后缀 .tikuai = 体块的拼音，内容仍是 JSON）
+  function saveScene() {
+    const name = `${FILE_PREFIX}-${stamp(new Date())}.tikuai`;
+    download(name, HS.saveText(scene), 'application/json');
     showNotice('已存档：' + name, false);
   }
 
@@ -245,6 +256,53 @@
     ev.target.value = ''; // 同一份文件可以再选一次
     if (file) loadScene(file);
   });
+
+  // 导出：整个场景 → 一份 STL / OBJ（毫米、Z 向上），按 1 : N 缩小，给切片软件直接打印
+  const exp = {
+    button: $('export'), panel: $('exp-panel'), format: $('exp-format'), ratio: $('exp-ratio'),
+    info: $('exp-info'), go: $('exp-go'), cancel: $('exp-cancel'),
+  };
+  exp.ratio.min = HS.EXPORT.MIN_RATIO;
+  exp.ratio.max = HS.EXPORT.MAX_RATIO;
+  exp.ratio.step = 1;
+  exp.ratio.value = HS.EXPORT.DEFAULT_RATIO;
+
+  // 比例框里填的数现在能不能用；能用就显示换算后的成品尺寸
+  function exportInfo() {
+    const n = Number(exp.ratio.value);
+    const ok = exp.ratio.value !== '' && Number.isFinite(n) && n >= HS.EXPORT.MIN_RATIO && n <= HS.EXPORT.MAX_RATIO;
+    exp.go.disabled = !ok;
+    if (!ok) {
+      exp.info.textContent = `比例填 1 : ${HS.EXPORT.MIN_RATIO} 到 1 : ${HS.EXPORT.MAX_RATIO} 之间的数`;
+      return;
+    }
+    const k = HS.EXPORT.MM_PER_M / n, s = viewer.size();
+    exp.info.textContent = `成品约 ${(s.width * k).toFixed(1)} × ${(s.depth * k).toFixed(1)} × ${(s.height * k).toFixed(1)} mm（面阔 × 进深 × 高）`;
+  }
+
+  function setExportOpen(open) {
+    if (exp.panel.hidden === !open) return;
+    exp.panel.hidden = !open;
+    exp.button.classList.toggle('on', open);
+    if (open) { exportInfo(); exp.format.focus(); }
+  }
+
+  function exportScene() {
+    if (exp.go.disabled) return;
+    const format = exp.format.value, mesh = HS.exportMesh(scene, exp.ratio.value);
+    const name = `${FILE_PREFIX}-${stamp(new Date())}.${format}`;
+    if (format === 'obj') download(name, HS.toOBJ(mesh), 'text/plain;charset=utf-8');
+    else download(name, HS.toSTL(mesh), 'application/octet-stream');
+    showNotice(`已导出：${name}（${mesh.triangles} 个三角形，1 : ${mesh.ratio}）`, false);
+    setExportOpen(false);
+  }
+
+  exp.button.addEventListener('click', () => setExportOpen(exp.panel.hidden));
+  exp.cancel.addEventListener('click', () => setExportOpen(false));
+  exp.go.addEventListener('click', exportScene);
+  exp.ratio.addEventListener('input', exportInfo);
+  exp.ratio.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') exportScene(); });
+  exp.panel.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') setExportOpen(false); });
 
   // 图例：各类结构的配色
   const legend = $('legend');
@@ -303,6 +361,7 @@
       }
     } else if (e.key === 'Escape') {
       ui.cancelDrag();
+      setExportOpen(false);
       select(null);
     } else {
       const v = HS.VIEWS.find((x) => x.key === e.key);

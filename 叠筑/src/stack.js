@@ -1,4 +1,4 @@
-/* 手搭体块生成器 —— 场景模型
+/* 叠筑 —— 场景模型
  * 场景 = 若干「摞」；每摞从一块石台基起，自下而上按叠放规则接体块。
  * 只管数据与规则：能不能接、接上去多大、尺寸变了谁跟着变。不依赖 three.js，浏览器与 node 共用。
  *
@@ -20,7 +20,8 @@
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const typeLabel = (type) => typeDef(type).label;
   const NONE = { w: 0, d: 0 };
-  const SAVE_FORMAT = '手搭体块生成器'; // 存档文件的格式标记
+  const SAVE_FORMAT = '叠筑'; // 存档文件的格式标记
+  const LEGACY_SAVE_FORMATS = ['手搭体块生成器']; // 改名前的格式标记：旧存档照样能读
   const SAVE_VERSION = 1;              // 存档格式版本
 
   function createScene() { return { stacks: [], nextId: 1 }; }
@@ -443,7 +444,7 @@
     const num = (v, lo) => Number.isFinite(v) && v >= lo;
     let data;
     try { data = JSON.parse(text); } catch (e) { return bad('不是一份能读的文件'); }
-    if (!data || data.format !== SAVE_FORMAT) return bad('不是手搭体块生成器的存档');
+    if (!data || (data.format !== SAVE_FORMAT && !LEGACY_SAVE_FORMATS.includes(data.format))) return bad('不是' + SAVE_FORMAT + '的存档');
     if (data.version !== SAVE_VERSION) return bad(`存档版本 ${data.version} 不认识`);
     if (!Array.isArray(data.stacks)) return bad('存档里没有摞');
     const stacks = [], ids = new Set();
@@ -502,6 +503,8 @@
   HS.moveWood = moveWood;
   HS.saveText = saveText;
   HS.loadText = loadText;
+  HS.SAVE_FORMAT = SAVE_FORMAT;
+  HS.LEGACY_SAVE_FORMATS = LEGACY_SAVE_FORMATS;
   HS.typeLabel = typeLabel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 

@@ -83,9 +83,18 @@ header p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
 #notice { margin: 0; padding: 6px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
 #notice.bad { color: #b3261e; }
 
+/* 导出面板：格式与比例；展开时压在左栏底部、存档按钮上面 */
+#exp-panel { padding: 8px 12px 10px; background: var(--paper-2); border-top: 1px solid var(--line); }
+#exp-panel .row { grid-template-columns: 56px minmax(0, 1fr); }
+#exp-panel .note { margin: 6px 0 8px; }
+#exp-actions { display: flex; gap: 8px; }
+#exp-actions button { flex: 1; padding: 6px 0; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+#exp-actions button:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+
 #side footer { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
 #side footer button { flex: 1; padding: 6px 0; background: transparent; border: 1px solid var(--line); border-radius: 6px; }
 #side footer button:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+#side footer button.on, #side footer button.on:hover:not(:disabled) { color: #fff; background: var(--accent); border-color: var(--accent); }
 
 /* ---------- 右栏：属性面板 ---------- */
 
@@ -98,7 +107,7 @@ header p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
   gap: 8px;
   padding: 3px 4px;
 }
-.row[hidden], .note[hidden], #empty[hidden], #dragchip[hidden], #legend[hidden] { display: none; }
+.row[hidden], .note[hidden], #empty[hidden], #dragchip[hidden], #legend[hidden], #exp-panel[hidden] { display: none; }
 .row label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .row-select { grid-template-columns: 112px minmax(0, 1fr); }
 .row-bool { grid-template-columns: 112px auto; }
