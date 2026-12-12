@@ -1,0 +1,10 @@
+{
+  "name": "shouda-tikuai-shengchengqi",
+  "private": true,
+  "version": "0.1.0",
+  "description": "手搭版中式体块生成器（网页，零依赖）",
+  "scripts": {
+    "check": "node tools/selfcheck.js && node tools/lint.js",
+    "serve": "node tools/serve.js"
+  }
+}

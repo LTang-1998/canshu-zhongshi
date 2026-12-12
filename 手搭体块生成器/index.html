@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>手搭体块生成器</title>
+  <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+  <aside id="side">
+    <header>
+      <h1>手搭体块生成器</h1>
+      <p>按住体块拖进视图，一块一块搭</p>
+    </header>
+    <section id="library" aria-label="体块库"></section>
+    <section id="outline" aria-label="场景里的每一摞"></section>
+    <p id="notice" hidden></p>
+    <footer>
+      <button id="save" type="button" title="把当前场景存成一份文件">存档</button>
+      <button id="load" type="button" title="读取之前存的文件">读档</button>
+      <input id="loadfile" type="file" accept=".tikuai,.json,application/json" hidden>
+      <button id="undo" type="button" title="撤销（Ctrl+Z）">撤销</button>
+      <button id="redo" type="button" title="重做（Ctrl+Y）">重做</button>
+    </footer>
+  </aside>
+
+  <main id="stage">
+    <canvas id="view"></canvas>
+    <nav id="viewbar" aria-label="视角"></nav>
+    <div id="hud"><span id="viewname"></span><span id="dims"></span></div>
+    <ul id="legend"></ul>
+    <div id="empty">从左侧把「石台基」拖到地面上，开始搭建</div>
+  </main>
+
+  <aside id="inspector"></aside>
+  <div id="dragchip" hidden></div>
+
+  <script src="vendor/three.bundle.js"></script>
+  <script src="src/params.js"></script>
+  <script src="src/builder.js"></script>
+  <script src="src/stack.js"></script>
+  <script src="src/viewer.js"></script>
+  <script src="src/ui.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>

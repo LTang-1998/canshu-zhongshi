@@ -1,0 +1,13 @@
+{
+  "name": "tikuai-vendor-build",
+  "private": true,
+  "version": "1.0.0",
+  "description": "把 three.js 与 OrbitControls 打成一个可直接用 <script> 引入的包",
+  "type": "module",
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

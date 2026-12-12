@@ -1,0 +1,7 @@
+node_modules/
+tools/vendor-build/node_modules/
+dist/
+_tmp/
+*.log
+.env
+.env.*
